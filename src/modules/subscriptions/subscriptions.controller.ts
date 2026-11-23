@@ -50,7 +50,15 @@ export class SubscriptionsController {
   @UseGuards(JwtAuthGuard)
   async syncSubscription(
     @CurrentUser() user: CurrentUserData,
-    @Body() dto: { isPro: boolean; status?: string; planId?: string },
+    @Body()
+    dto: {
+      isPro: boolean;
+      status?: string;
+      planId?: string;
+      trialEndsAt?: string | null;
+      currentPeriodEndsAt?: string | null;
+      revenueCatAppUserId?: string | null;
+    },
   ) {
     return this.subscriptionsService.syncClientSubscription(user.id, dto);
   }

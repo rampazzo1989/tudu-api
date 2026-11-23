@@ -364,9 +364,10 @@ export class AiService {
     const primary: IAiProvider = this.defaultProvider === 'openai' ? this.openAiProvider : this.deepSeekProvider;
     const secondary: IAiProvider = this.defaultProvider === 'openai' ? this.deepSeekProvider : this.openAiProvider;
 
-    // Timeout controller (6 seconds for primary before attempting fallback)
+    // Timeout controller (6s when fallback is active, 15s in single-provider mode for larger lists)
+    const primaryTimeoutMs = this.strategy === 'fallback' ? 6000 : 15000;
     const primaryController = new AbortController();
-    const primaryTimeout = setTimeout(() => primaryController.abort(), 6000);
+    const primaryTimeout = setTimeout(() => primaryController.abort(), primaryTimeoutMs);
 
     try {
       this.logger.debug(`Executing ${operationName} with primary provider: ${primary.id}`);

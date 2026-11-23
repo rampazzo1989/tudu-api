@@ -12,27 +12,39 @@ export class SubscriptionsService {
   async handleRevenueCatEvent(event: RevenueCatEventDto) {
     this.logger.log(`Processing RevenueCat event: ${event.type} for app_user_id: ${event.app_user_id}`);
 
-    // Try finding user by id, email, original_app_user_id, or aliases
-    const searchConditions: any[] = [
-      { id: event.app_user_id },
-      { email: event.app_user_id },
-    ];
-    if (event.original_app_user_id) {
-      searchConditions.push({ id: event.original_app_user_id });
-      searchConditions.push({ email: event.original_app_user_id });
-    }
-    if (Array.isArray(event.aliases) && event.aliases.length > 0) {
+    const rcIds = new Set<string>();
+    if (event.app_user_id) rcIds.add(event.app_user_id);
+    if (event.original_app_user_id) rcIds.add(event.original_app_user_id);
+    if (Array.isArray(event.aliases)) {
       event.aliases.forEach(alias => {
-        searchConditions.push({ id: alias });
-        searchConditions.push({ email: alias });
+        if (alias) rcIds.add(alias);
       });
     }
 
-    const user = await this.prisma.user.findFirst({
+    const searchConditions: any[] = [];
+    rcIds.forEach(id => {
+      searchConditions.push({ id });
+      searchConditions.push({ email: id });
+    });
+
+    let user = await this.prisma.user.findFirst({
       where: {
         OR: searchConditions,
       },
     });
+
+    // Fallback: match by previously linked revenueCatAppUserId (e.g. $RCAnonymousID:...)
+    if (!user && rcIds.size > 0) {
+      const existingSub = await this.prisma.subscription.findFirst({
+        where: {
+          revenueCatAppUserId: { in: Array.from(rcIds) },
+        },
+        include: { user: true },
+      });
+      if (existingSub?.user) {
+        user = existingSub.user;
+      }
+    }
 
     if (!user) {
       this.logger.warn(`User not found for RevenueCat app_user_id: ${event.app_user_id}`);
@@ -155,12 +167,55 @@ export class SubscriptionsService {
     }
 
     const now = new Date();
-    const periodEndsAt = dto.currentPeriodEndsAt
+    const existing = await this.prisma.subscription.findUnique({
+      where: { userId },
+    });
+
+    const parsedIncomingEndsAt = dto.currentPeriodEndsAt
       ? new Date(dto.currentPeriodEndsAt)
-      : new Date(now.getTime() + 30 * 24 * 60 * 60 * 1000);
-    const trialEndsAt = dto.trialEndsAt
-      ? new Date(dto.trialEndsAt)
-      : (dto.status === 'TRIALING' ? periodEndsAt : null);
+      : null;
+    const validIncomingEndsAt =
+      parsedIncomingEndsAt && !Number.isNaN(parsedIncomingEndsAt.getTime())
+        ? parsedIncomingEndsAt
+        : null;
+
+    const existingEndsAt = existing?.currentPeriodEndsAt ?? null;
+
+    let periodEndsAt: Date;
+    if (validIncomingEndsAt) {
+      // Never regress a newer valid period end already recorded on the server (e.g. from webhook or renewal)
+      if (existingEndsAt && existingEndsAt > validIncomingEndsAt) {
+        periodEndsAt = existingEndsAt;
+      } else {
+        periodEndsAt = validIncomingEndsAt;
+      }
+    } else if (existingEndsAt && existingEndsAt > now) {
+      periodEndsAt = existingEndsAt;
+    } else {
+      periodEndsAt = new Date(now.getTime() + 30 * 24 * 60 * 60 * 1000);
+    }
+
+    // If the resolved period end is already in the past, do not falsely claim isPro: true
+    if (periodEndsAt <= now) {
+      if (existing && dto.revenueCatAppUserId && !existing.revenueCatAppUserId) {
+        await this.prisma.subscription.update({
+          where: { userId },
+          data: { revenueCatAppUserId: dto.revenueCatAppUserId },
+        });
+      }
+      this.logger.warn(
+        `[SubscriptionSync] Rejected stale/expired sync for user ${userId} (periodEndsAt=${periodEndsAt.toISOString()})`,
+      );
+      return this.getSubscriptionStatus(userId);
+    }
+
+    const parsedTrialEndsAt = dto.trialEndsAt ? new Date(dto.trialEndsAt) : null;
+    const trialEndsAt =
+      parsedTrialEndsAt && !Number.isNaN(parsedTrialEndsAt.getTime())
+        ? parsedTrialEndsAt
+        : dto.status === 'TRIALING'
+          ? periodEndsAt
+          : null;
 
     const newStatus =
       dto.status === 'TRIALING'
@@ -191,7 +246,9 @@ export class SubscriptionsService {
       },
     });
 
-    this.logger.log(`[SubscriptionSync] Client synced Pro subscription for user ${userId} (${newStatus})`);
+    this.logger.log(
+      `[SubscriptionSync] Client synced Pro subscription for user ${userId} (${newStatus}, endsAt=${periodEndsAt.toISOString()})`,
+    );
 
     return {
       isPro: true,
