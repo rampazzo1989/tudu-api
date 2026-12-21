@@ -3,7 +3,10 @@ import { createParamDecorator, ExecutionContext } from '@nestjs/common';
 export interface CurrentUserData {
   id: string;
   email: string;
+  name?: string | null;
   isPro?: boolean;
+  authMethod?: 'jwt' | 'api_token';
+  apiTokenId?: string;
 }
 
 export const CurrentUser = createParamDecorator(

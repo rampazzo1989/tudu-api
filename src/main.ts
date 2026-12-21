@@ -64,10 +64,19 @@ async function bootstrap() {
   const config = new DocumentBuilder()
     .setTitle('Tudú API')
     .setDescription(
-      'Backend API for Tudú: AI services (DeepSeek & OpenAI), subscription management (RevenueCat), and offline-first cloud sync.',
+      'Backend API for Tudú: Personal API Tokens, REST endpoints for automations/AI agents (Tasks, Lists, Counters), AI services (DeepSeek & OpenAI), subscription management (RevenueCat), and offline-first cloud sync.',
     )
-    .setVersion('1.0')
+    .setVersion('1.1')
     .addBearerAuth()
+    .addApiKey(
+      {
+        type: 'apiKey',
+        name: 'X-API-Key',
+        in: 'header',
+        description: 'Personal API Token (tudu_pat_...). Also accepted via Authorization: Bearer tudu_pat_...',
+      },
+      'api-key',
+    )
     .build();
 
   const document = SwaggerModule.createDocument(app, config);

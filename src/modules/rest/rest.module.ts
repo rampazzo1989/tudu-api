@@ -1,0 +1,17 @@
+import { Module } from '@nestjs/common';
+import { AiModule } from '../ai/ai.module';
+import { SubscriptionGuard } from '../../common/guards/subscription.guard';
+import { TasksController } from './tasks.controller';
+import { TasksService } from './tasks.service';
+import { ListsController } from './lists.controller';
+import { ListsService } from './lists.service';
+import { CountersController } from './counters.controller';
+import { CountersService } from './counters.service';
+
+@Module({
+  imports: [AiModule],
+  controllers: [TasksController, ListsController, CountersController],
+  providers: [TasksService, ListsService, CountersService, SubscriptionGuard],
+  exports: [TasksService, ListsService, CountersService],
+})
+export class RestModule {}
