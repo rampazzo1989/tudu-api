@@ -121,6 +121,85 @@ describe('REST Services (Tasks, Lists, Counters)', () => {
         }),
       );
     });
+
+    it('should return timezone-aware agenda separating overdue and scheduled tasks', async () => {
+      mockPrisma.task.findMany
+        .mockResolvedValueOnce([
+          {
+            id: 't-today',
+            title: '📞 Reunião 14h',
+            description: null,
+            done: false,
+            starred: true,
+            listId: null,
+            list: null,
+            dueDate: now,
+            hasTime: true,
+            recurrence: null,
+            sectionId: null,
+            order: 0,
+            isArchived: false,
+            isUnlisted: true,
+            createdAt: now,
+            updatedAt: now,
+          },
+        ])
+        .mockResolvedValueOnce([
+          {
+            id: 't-late',
+            title: '💸 Pagar boleto',
+            description: null,
+            done: false,
+            starred: false,
+            listId: null,
+            list: null,
+            dueDate: new Date('2026-12-19T12:00:00Z'),
+            hasTime: false,
+            recurrence: null,
+            sectionId: null,
+            order: 0,
+            isArchived: false,
+            isUnlisted: true,
+            createdAt: now,
+            updatedAt: now,
+          },
+        ]);
+
+      const agenda = await tasksService.getAgenda('user-1', {
+        range: 'week',
+        timezone: 'America/Sao_Paulo',
+      });
+
+      expect(agenda.range).toBe('week');
+      expect(agenda.timezone).toBe('America/Sao_Paulo');
+      expect(agenda.scheduled).toHaveLength(1);
+      expect(agenda.overdue).toHaveLength(1);
+      expect(agenda.counts).toEqual({ overdue: 1, scheduled: 1, total: 2 });
+    });
+
+    it('should create tasks in atomic batch resolving list names', async () => {
+      mockPrisma.list.findMany.mockResolvedValue([{ id: 'list-work', name: 'Trabalho' }]);
+      mockPrisma.task.create.mockImplementation(({ data }: any) =>
+        Promise.resolve({
+          ...data,
+          list: data.listId ? { id: 'list-work', name: 'Trabalho' } : null,
+          createdAt: now,
+          updatedAt: now,
+        }),
+      );
+
+      const batch = await tasksService.createTasksBatch('user-1', {
+        tasks: [
+          { title: 'Revisar PR', listName: 'trabalho', starred: true },
+          { title: 'Comprar leite', dueDate: '2026-12-23' },
+        ],
+      });
+
+      expect(batch.createdCount).toBe(2);
+      expect(batch.tasks[0].listId).toBe('list-work');
+      expect(batch.tasks[1].isUnlisted).toBe(true);
+      expect(mockPrisma.$transaction).toHaveBeenCalled();
+    });
   });
 
   describe('ListsService', () => {

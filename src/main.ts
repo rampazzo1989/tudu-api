@@ -64,9 +64,9 @@ async function bootstrap() {
   const config = new DocumentBuilder()
     .setTitle('Tudú API')
     .setDescription(
-      'Backend API for Tudú: Personal API Tokens, REST endpoints for automations/AI agents (Tasks, Lists, Counters), AI services (DeepSeek & OpenAI), subscription management (RevenueCat), and offline-first cloud sync.',
+      'Backend API for Tudú: Hosted MCP Server (/mcp via Streamable HTTP), Personal API Tokens (tudu_pat_...), Idempotency-Key support, REST endpoints for automations/AI agents (Tasks, Agenda, Batch, Lists, Counters), AI services (DeepSeek & OpenAI), FCM Push notifications, subscription management (RevenueCat), and offline-first cloud sync.',
     )
-    .setVersion('1.1')
+    .setVersion('1.2')
     .addBearerAuth()
     .addApiKey(
       {

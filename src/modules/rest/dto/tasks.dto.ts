@@ -1,5 +1,9 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
+import { Type } from 'class-transformer';
 import {
+  ArrayMaxSize,
+  ArrayMinSize,
+  IsArray,
   IsBoolean,
   IsIn,
   IsInt,
@@ -11,6 +15,7 @@ import {
   MaxLength,
   Min,
   ValidateIf,
+  ValidateNested,
 } from 'class-validator';
 
 const RECURRENCE_VALUES = ['daily', 'weekly', 'monthly', 'yearly'] as const;
@@ -264,4 +269,56 @@ export class CompleteTaskDto {
   @IsOptional()
   @IsBoolean()
   done?: boolean;
+}
+
+export class QueryAgendaDto {
+  @ApiPropertyOptional({
+    enum: ['today', 'week'],
+    default: 'today',
+    description: 'Agenda window: "today" or next 7 days ("week")',
+  })
+  @IsOptional()
+  @IsIn(['today', 'week'])
+  range?: 'today' | 'week';
+
+  @ApiPropertyOptional({
+    example: 'America/Sao_Paulo',
+    default: 'America/Sao_Paulo',
+    description: 'IANA timezone used to compute day/week boundaries',
+  })
+  @IsOptional()
+  @IsString()
+  @MaxLength(64)
+  timezone?: string;
+
+  @ApiPropertyOptional({
+    enum: ['true', 'false'],
+    default: 'true',
+    description: 'Include pending overdue tasks before windowStart',
+  })
+  @IsOptional()
+  @IsIn(['true', 'false'])
+  includeOverdue?: 'true' | 'false';
+
+  @ApiPropertyOptional({
+    enum: ['true', 'false'],
+    default: 'false',
+    description: 'Include completed tasks inside the scheduled window',
+  })
+  @IsOptional()
+  @IsIn(['true', 'false'])
+  includeDone?: 'true' | 'false';
+}
+
+export class BatchCreateTasksDto {
+  @ApiProperty({
+    type: [CreateTaskDto],
+    description: 'Array of tasks to create in batch (1 to 50 items)',
+  })
+  @IsArray()
+  @ArrayMinSize(1)
+  @ArrayMaxSize(50)
+  @ValidateNested({ each: true })
+  @Type(() => CreateTaskDto)
+  tasks: CreateTaskDto[];
 }

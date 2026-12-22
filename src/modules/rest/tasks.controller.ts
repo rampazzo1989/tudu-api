@@ -3,26 +3,48 @@ import {
   Controller,
   Delete,
   Get,
+  Headers,
   HttpCode,
   HttpStatus,
   Param,
   Patch,
   Post,
   Query,
+  Res,
   UseGuards,
 } from '@nestjs/common';
-import { ApiBearerAuth, ApiOperation, ApiSecurity, ApiTags } from '@nestjs/swagger';
+import { Response } from 'express';
+import {
+  ApiBearerAuth,
+  ApiCreatedResponse,
+  ApiHeader,
+  ApiOkResponse,
+  ApiOperation,
+  ApiSecurity,
+  ApiTags,
+} from '@nestjs/swagger';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { SubscriptionGuard } from '../../common/guards/subscription.guard';
 import { CurrentUser, CurrentUserData } from '../../common/decorators/current-user.decorator';
 import { TasksService } from './tasks.service';
+import { IdempotencyService } from './idempotency.service';
 import {
+  BatchCreateTasksDto,
   CompleteTaskDto,
   CreateNaturalTaskDto,
   CreateTaskDto,
+  QueryAgendaDto,
   QueryTasksDto,
   UpdateTaskDto,
 } from './dto/tasks.dto';
+import {
+  AgendaResponseDto,
+  BatchCreateTasksResponseDto,
+  DeleteResponseDto,
+  NaturalTaskResponseDto,
+  TaskListResponseDto,
+  TaskResponseDto,
+} from './dto/responses.dto';
 
 @ApiTags('Tasks')
 @ApiBearerAuth()
@@ -30,12 +52,55 @@ import {
 @Controller('api/v1/tasks')
 @UseGuards(JwtAuthGuard, SubscriptionGuard)
 export class TasksController {
-  constructor(private readonly tasksService: TasksService) {}
+  constructor(
+    private readonly tasksService: TasksService,
+    private readonly idempotencyService: IdempotencyService,
+  ) {}
 
   @Get()
   @ApiOperation({ summary: 'List tasks with optional filters (list, done, starred, due, search)' })
+  @ApiOkResponse({ type: TaskListResponseDto })
   listTasks(@CurrentUser() user: CurrentUserData, @Query() query: QueryTasksDto) {
     return this.tasksService.listTasks(user.id, query);
+  }
+
+  @Get('agenda')
+  @ApiOperation({
+    summary: 'Get timezone-aware agenda for today or the next 7 days (overdue + scheduled)',
+  })
+  @ApiOkResponse({ type: AgendaResponseDto })
+  getAgenda(@CurrentUser() user: CurrentUserData, @Query() query: QueryAgendaDto) {
+    return this.tasksService.getAgenda(user.id, query);
+  }
+
+  @Post('batch')
+  @HttpCode(HttpStatus.CREATED)
+  @ApiOperation({ summary: 'Create up to 50 tasks in a single atomic batch' })
+  @ApiHeader({
+    name: 'Idempotency-Key',
+    required: false,
+    description: 'Optional unique key (max 128 chars) to safely retry creation without duplicates',
+  })
+  @ApiCreatedResponse({ type: BatchCreateTasksResponseDto })
+  async createTasksBatch(
+    @CurrentUser() user: CurrentUserData,
+    @Body() dto: BatchCreateTasksDto,
+    @Headers('idempotency-key') idempotencyKey?: string,
+    @Res({ passthrough: true }) res?: Response,
+  ) {
+    const result = await this.idempotencyService.execute({
+      userId: user.id,
+      key: idempotencyKey,
+      method: 'POST',
+      path: '/api/v1/tasks/batch',
+      payload: dto,
+      statusCode: HttpStatus.CREATED,
+      handler: () => this.tasksService.createTasksBatch(user.id, dto),
+    });
+    if (result.replayed && res) {
+      res.setHeader('X-Idempotency-Replayed', 'true');
+    }
+    return result.data;
   }
 
   @Post('natural')
@@ -43,15 +108,36 @@ export class TasksController {
   @ApiOperation({
     summary: 'Create a task from natural language using AI (auto-assigns emoji, list, date, time, recurrence)',
   })
-  createNaturalTask(
+  @ApiHeader({
+    name: 'Idempotency-Key',
+    required: false,
+    description: 'Optional unique key to safely retry natural-language task creation without duplicates',
+  })
+  @ApiCreatedResponse({ type: NaturalTaskResponseDto })
+  async createNaturalTask(
     @CurrentUser() user: CurrentUserData,
     @Body() dto: CreateNaturalTaskDto,
+    @Headers('idempotency-key') idempotencyKey?: string,
+    @Res({ passthrough: true }) res?: Response,
   ) {
-    return this.tasksService.createNaturalTask(user.id, dto);
+    const result = await this.idempotencyService.execute({
+      userId: user.id,
+      key: idempotencyKey,
+      method: 'POST',
+      path: '/api/v1/tasks/natural',
+      payload: dto,
+      statusCode: HttpStatus.CREATED,
+      handler: () => this.tasksService.createNaturalTask(user.id, dto),
+    });
+    if (result.replayed && res) {
+      res.setHeader('X-Idempotency-Replayed', 'true');
+    }
+    return result.data;
   }
 
   @Get(':id')
   @ApiOperation({ summary: 'Get a single task by ID' })
+  @ApiOkResponse({ type: TaskResponseDto })
   getTask(@CurrentUser() user: CurrentUserData, @Param('id') id: string) {
     return this.tasksService.getTask(user.id, id);
   }
@@ -59,12 +145,36 @@ export class TasksController {
   @Post()
   @HttpCode(HttpStatus.CREATED)
   @ApiOperation({ summary: 'Create a new task (accepts listId or listName)' })
-  createTask(@CurrentUser() user: CurrentUserData, @Body() dto: CreateTaskDto) {
-    return this.tasksService.createTask(user.id, dto);
+  @ApiHeader({
+    name: 'Idempotency-Key',
+    required: false,
+    description: 'Optional unique key (max 128 chars) to safely retry task creation without duplicates',
+  })
+  @ApiCreatedResponse({ type: TaskResponseDto })
+  async createTask(
+    @CurrentUser() user: CurrentUserData,
+    @Body() dto: CreateTaskDto,
+    @Headers('idempotency-key') idempotencyKey?: string,
+    @Res({ passthrough: true }) res?: Response,
+  ) {
+    const result = await this.idempotencyService.execute({
+      userId: user.id,
+      key: idempotencyKey,
+      method: 'POST',
+      path: '/api/v1/tasks',
+      payload: dto,
+      statusCode: HttpStatus.CREATED,
+      handler: () => this.tasksService.createTask(user.id, dto),
+    });
+    if (result.replayed && res) {
+      res.setHeader('X-Idempotency-Replayed', 'true');
+    }
+    return result.data;
   }
 
   @Patch(':id')
   @ApiOperation({ summary: 'Partially update an existing task' })
+  @ApiOkResponse({ type: TaskResponseDto })
   updateTask(
     @CurrentUser() user: CurrentUserData,
     @Param('id') id: string,
@@ -76,6 +186,7 @@ export class TasksController {
   @Post(':id/complete')
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: 'Mark a task as completed (or pass { done: false } to reopen)' })
+  @ApiOkResponse({ type: TaskResponseDto })
   completeTask(
     @CurrentUser() user: CurrentUserData,
     @Param('id') id: string,
@@ -87,6 +198,7 @@ export class TasksController {
   @Delete(':id')
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: 'Soft-delete a task (syncs deletion to Mobile & Web apps)' })
+  @ApiOkResponse({ type: DeleteResponseDto })
   deleteTask(@CurrentUser() user: CurrentUserData, @Param('id') id: string) {
     return this.tasksService.deleteTask(user.id, id);
   }

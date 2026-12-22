@@ -12,6 +12,7 @@ import { AlexaModule } from './modules/alexa/alexa.module';
 import { ApiTokensModule } from './modules/api-tokens/api-tokens.module';
 import { RestModule } from './modules/rest/rest.module';
 import { NotificationsModule } from './modules/notifications/notifications.module';
+import { McpModule } from './modules/mcp/mcp.module';
 import { HttpLoggerMiddleware } from './common/middleware/http-logger.middleware';
 import { AppController } from './app.controller';
 
@@ -37,6 +38,7 @@ import { AppController } from './app.controller';
     ApiTokensModule,
     RestModule,
     NotificationsModule,
+    McpModule,
   ],
   controllers: [AppController],
   providers: [

@@ -186,3 +186,20 @@ model SyncLog {
 
   @@map("sync_logs")
 }
+
+model IdempotencyRecord {
+  id          String   @id @default(uuid())
+  userId      String
+  key         String
+  method      String
+  path        String
+  requestHash String
+  statusCode  Int
+  response    Json
+  expiresAt   DateTime
+  createdAt   DateTime @default(now())
+
+  @@unique([userId, method, path, key])
+  @@index([expiresAt])
+  @@map("idempotency_records")
+}

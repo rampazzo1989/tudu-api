@@ -7,11 +7,18 @@ import { ListsController } from './lists.controller';
 import { ListsService } from './lists.service';
 import { CountersController } from './counters.controller';
 import { CountersService } from './counters.service';
+import { IdempotencyService } from './idempotency.service';
 
 @Module({
   imports: [AiModule],
   controllers: [TasksController, ListsController, CountersController],
-  providers: [TasksService, ListsService, CountersService, SubscriptionGuard],
-  exports: [TasksService, ListsService, CountersService],
+  providers: [
+    TasksService,
+    ListsService,
+    CountersService,
+    IdempotencyService,
+    SubscriptionGuard,
+  ],
+  exports: [TasksService, ListsService, CountersService, IdempotencyService],
 })
 export class RestModule {}

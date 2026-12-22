@@ -7,8 +7,10 @@ import { randomUUID } from 'crypto';
 import { PrismaService } from '../../prisma/prisma.service';
 import { AiService } from '../ai/ai.service';
 import {
+  BatchCreateTasksDto,
   CreateNaturalTaskDto,
   CreateTaskDto,
+  QueryAgendaDto,
   QueryTasksDto,
   UpdateTaskDto,
 } from './dto/tasks.dto';
@@ -219,6 +221,124 @@ export class TasksService {
     return {
       tasks: tasks.map(t => this.serializeTask(t)),
       total,
+    };
+  }
+
+  async getAgenda(userId: string, query: QueryAgendaDto) {
+    const range: 'today' | 'week' = query.range === 'week' ? 'week' : 'today';
+    const rawTz = query.timezone || 'America/Sao_Paulo';
+    let timezone = rawTz;
+    try {
+      new Intl.DateTimeFormat('en-US', { timeZone: timezone }).format(new Date());
+    } catch {
+      timezone = 'UTC';
+    }
+
+    const { startOfDayUtc, endOfDayUtc } = getTimezoneDayBoundsUtc(timezone);
+    const windowStart = startOfDayUtc;
+    const windowEnd =
+      range === 'week'
+        ? new Date(endOfDayUtc.getTime() + 6 * 24 * 60 * 60 * 1000)
+        : endOfDayUtc;
+
+    const includeOverdue = query.includeOverdue !== 'false';
+    const includeDone = query.includeDone === 'true';
+
+    const scheduledWhere: any = {
+      userId,
+      deletedAt: null,
+      isArchived: false,
+      dueDate: { gte: windowStart, lte: windowEnd },
+      ...(includeDone ? {} : { done: false }),
+    };
+
+    const overdueWhere: any = {
+      userId,
+      deletedAt: null,
+      isArchived: false,
+      done: false,
+      dueDate: { lt: windowStart },
+    };
+
+    const [scheduledRows, overdueRows] = await Promise.all([
+      this.prisma.task.findMany({
+        where: scheduledWhere,
+        include: { list: { select: { id: true, name: true } } },
+        orderBy: [{ dueDate: 'asc' }, { order: 'asc' }, { createdAt: 'desc' }],
+        take: 200,
+      }),
+      includeOverdue
+        ? this.prisma.task.findMany({
+            where: overdueWhere,
+            include: { list: { select: { id: true, name: true } } },
+            orderBy: [{ dueDate: 'asc' }, { createdAt: 'desc' }],
+            take: 100,
+          })
+        : Promise.resolve([]),
+    ]);
+
+    const overdue = overdueRows.map(t => this.serializeTask(t));
+    const scheduled = scheduledRows.map(t => this.serializeTask(t));
+
+    return {
+      range,
+      timezone,
+      windowStart: windowStart.toISOString(),
+      windowEnd: windowEnd.toISOString(),
+      overdue,
+      scheduled,
+      counts: {
+        overdue: overdue.length,
+        scheduled: scheduled.length,
+        total: overdue.length + scheduled.length,
+      },
+    };
+  }
+
+  async createTasksBatch(userId: string, dto: BatchCreateTasksDto) {
+    if (!dto.tasks || dto.tasks.length === 0) {
+      throw new BadRequestException('At least one task is required');
+    }
+    if (dto.tasks.length > 50) {
+      throw new BadRequestException('At most 50 tasks can be created per batch');
+    }
+
+    // Pre-validate all list references and due dates before writing any task
+    const prepared = await Promise.all(
+      dto.tasks.map(async item => {
+        const resolvedListId = await this.resolveListId(userId, item.listId, item.listName);
+        const { dueDate, hasTime } = parseDueDateInput(item.dueDate, item.hasTime);
+        return {
+          id: randomUUID(),
+          userId,
+          listId: resolvedListId,
+          isUnlisted: !resolvedListId,
+          title: item.title.trim(),
+          description: item.description ?? null,
+          done: item.done ?? false,
+          starred: item.starred ?? false,
+          dueDate,
+          hasTime,
+          recurrence: item.recurrence ?? null,
+          sectionId: item.sectionId ?? null,
+          order: item.order ?? 0,
+        };
+      }),
+    );
+
+    const created = await this.prisma.$transaction(
+      prepared.map(data =>
+        this.prisma.task.create({
+          data,
+          include: { list: { select: { id: true, name: true } } },
+        }),
+      ),
+    );
+
+    const tasks = created.map(t => this.serializeTask(t));
+    return {
+      tasks,
+      createdCount: tasks.length,
     };
   }
 
