@@ -11,6 +11,7 @@ import { SyncModule } from './modules/sync/sync.module';
 import { AlexaModule } from './modules/alexa/alexa.module';
 import { ApiTokensModule } from './modules/api-tokens/api-tokens.module';
 import { RestModule } from './modules/rest/rest.module';
+import { NotificationsModule } from './modules/notifications/notifications.module';
 import { HttpLoggerMiddleware } from './common/middleware/http-logger.middleware';
 import { AppController } from './app.controller';
 
@@ -35,6 +36,7 @@ import { AppController } from './app.controller';
     AlexaModule,
     ApiTokensModule,
     RestModule,
+    NotificationsModule,
   ],
   controllers: [AppController],
   providers: [

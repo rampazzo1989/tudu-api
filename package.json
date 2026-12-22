@@ -34,6 +34,7 @@
     "ask-sdk-model": "^1.86.0",
     "class-transformer": "^0.5.1",
     "class-validator": "^0.14.1",
+    "firebase-admin": "^14.7.0",
     "google-auth-library": "^9.7.0",
     "helmet": "^8.3.0",
     "passport": "^0.7.0",

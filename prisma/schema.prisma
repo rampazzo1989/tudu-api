@@ -40,8 +40,25 @@ model User {
   userSettings UserSettings?
   syncLogs     SyncLog[]
   apiTokens    ApiToken[]
+  deviceTokens DeviceToken[]
 
   @@map("users")
+}
+
+model DeviceToken {
+  id        String   @id @default(uuid())
+  userId    String?
+  user      User?    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  token     String   @unique
+  platform  String
+  locale    String   @default("pt")
+  topics    String[] @default([])
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([userId])
+  @@index([platform])
+  @@map("device_tokens")
 }
 
 model ApiToken {
