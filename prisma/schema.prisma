@@ -43,6 +43,7 @@ model User {
   deviceTokens DeviceToken[]
   oauthCodes   OAuthAuthorizationCode[]
   oauthTokens  OAuthToken[]
+  webhooks     WebhookSubscription[]
 
   @@map("users")
 }
@@ -266,4 +267,39 @@ model OAuthToken {
   @@index([userId])
   @@index([clientId])
   @@map("oauth_tokens")
+}
+
+model WebhookSubscription {
+  id              String    @id @default(uuid())
+  userId          String
+  user            User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  name            String
+  url             String
+  secret          String
+  events          String[]  @default(["task.created", "task.completed", "task.due_soon"])
+  isActive        Boolean   @default(true)
+  lastTriggeredAt DateTime?
+  lastStatusCode  Int?
+  failureCount    Int       @default(0)
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  dueSoonDispatches WebhookDueSoonDispatch[]
+
+  @@index([userId])
+  @@index([isActive])
+  @@map("webhook_subscriptions")
+}
+
+model WebhookDueSoonDispatch {
+  id             String              @id @default(uuid())
+  subscriptionId String
+  subscription   WebhookSubscription @relation(fields: [subscriptionId], references: [id], onDelete: Cascade)
+  taskId         String
+  dueDate        DateTime
+  sentAt         DateTime            @default(now())
+
+  @@unique([subscriptionId, taskId, dueDate])
+  @@index([sentAt])
+  @@map("webhook_due_soon_dispatches")
 }

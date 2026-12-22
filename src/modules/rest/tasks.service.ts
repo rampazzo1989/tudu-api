@@ -2,10 +2,12 @@ import {
   BadRequestException,
   Injectable,
   NotFoundException,
+  Optional,
 } from '@nestjs/common';
 import { randomUUID } from 'crypto';
 import { PrismaService } from '../../prisma/prisma.service';
 import { AiService } from '../ai/ai.service';
+import { WebhooksService } from '../webhooks/webhooks.service';
 import {
   BatchCreateTasksDto,
   CreateNaturalTaskDto,
@@ -87,6 +89,7 @@ export class TasksService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly aiService: AiService,
+    @Optional() private readonly webhooksService?: WebhooksService,
   ) {}
 
   private serializeTask(task: any) {
@@ -336,6 +339,9 @@ export class TasksService {
     );
 
     const tasks = created.map(t => this.serializeTask(t));
+    for (const serialized of tasks) {
+      this.webhooksService?.emitTaskEvent(userId, 'task.created', serialized);
+    }
     return {
       tasks,
       createdCount: tasks.length,
@@ -378,7 +384,9 @@ export class TasksService {
       include: { list: { select: { id: true, name: true } } },
     });
 
-    return this.serializeTask(task);
+    const serialized = this.serializeTask(task);
+    this.webhooksService?.emitTaskEvent(userId, 'task.created', serialized);
+    return serialized;
   }
 
   async createNaturalTask(userId: string, dto: CreateNaturalTaskDto) {
@@ -487,7 +495,11 @@ export class TasksService {
       include: { list: { select: { id: true, name: true } } },
     });
 
-    return this.serializeTask(updated);
+    const serialized = this.serializeTask(updated);
+    if (!existing.done && updated.done) {
+      this.webhooksService?.emitTaskEvent(userId, 'task.completed', serialized);
+    }
+    return serialized;
   }
 
   async completeTask(userId: string, taskId: string, done = true) {

@@ -14,6 +14,7 @@ import { RestModule } from './modules/rest/rest.module';
 import { NotificationsModule } from './modules/notifications/notifications.module';
 import { McpModule } from './modules/mcp/mcp.module';
 import { OAuthModule } from './modules/oauth/oauth.module';
+import { WebhooksModule } from './modules/webhooks/webhooks.module';
 import { HttpLoggerMiddleware } from './common/middleware/http-logger.middleware';
 import { AppController } from './app.controller';
 
@@ -41,6 +42,7 @@ import { AppController } from './app.controller';
     NotificationsModule,
     McpModule,
     OAuthModule,
+    WebhooksModule,
   ],
   controllers: [AppController],
   providers: [

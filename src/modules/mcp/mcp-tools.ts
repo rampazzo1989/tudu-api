@@ -449,6 +449,70 @@ export const MCP_TOOLS: McpToolDefinition[] = [
       openWorldHint: false,
     },
   },
+  {
+    name: 'list_webhooks',
+    title: 'List Webhooks',
+    description: 'List active webhook subscriptions (task.created, task.completed, task.due_soon).',
+    inputSchema: {
+      type: 'object',
+      properties: {},
+      additionalProperties: false,
+    },
+    annotations: {
+      title: 'List Webhooks',
+      readOnlyHint: true,
+      destructiveHint: false,
+      idempotentHint: true,
+      openWorldHint: false,
+    },
+  },
+  {
+    name: 'create_webhook',
+    title: 'Create Webhook',
+    description:
+      'Subscribe a public HTTPS URL to real-time Tudú events (task.created, task.completed, task.due_soon) signed with HMAC-SHA256.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        name: { type: 'string', maxLength: 80, description: 'Friendly subscription name' },
+        url: { type: 'string', maxLength: 500, description: 'Public HTTPS callback URL' },
+        events: {
+          type: 'array',
+          items: { type: 'string', enum: ['task.created', 'task.completed', 'task.due_soon'] },
+          description: 'Events to subscribe to (defaults to all 3)',
+        },
+      },
+      required: ['name', 'url'],
+      additionalProperties: false,
+    },
+    annotations: {
+      title: 'Create Webhook',
+      readOnlyHint: false,
+      destructiveHint: false,
+      idempotentHint: false,
+      openWorldHint: false,
+    },
+  },
+  {
+    name: 'delete_webhook',
+    title: 'Delete Webhook',
+    description: 'Delete a webhook subscription by ID.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        webhookId: { type: 'string', description: 'ID of the webhook subscription to delete' },
+      },
+      required: ['webhookId'],
+      additionalProperties: false,
+    },
+    annotations: {
+      title: 'Delete Webhook',
+      readOnlyHint: false,
+      destructiveHint: true,
+      idempotentHint: false,
+      openWorldHint: false,
+    },
+  },
 ];
 
 export const MCP_RESOURCES: McpResourceDefinition[] = [

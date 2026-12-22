@@ -1,5 +1,6 @@
-import { Injectable, Logger } from '@nestjs/common';
+import { Injectable, Logger, Optional } from '@nestjs/common';
 import { PrismaService } from '../../prisma/prisma.service';
+import { WebhooksService } from '../webhooks/webhooks.service';
 import { SyncSnapshotDto } from './dto/sync-snapshot.dto';
 import { SyncDeltaDto } from './dto/sync-delta.dto';
 
@@ -10,7 +11,10 @@ const SAMPLE_TASK_IDS = ['10', '11', '12'];
 export class SyncService {
   private readonly logger = new Logger(SyncService.name);
 
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    @Optional() private readonly webhooksService?: WebhooksService,
+  ) {}
 
   /**
    * Imports or updates complete local data snapshot (used on subscription activation).
@@ -364,6 +368,7 @@ export class SyncService {
 
       const taskCreates: any[] = [];
       const taskUpdates: any[] = [];
+      const completedTasksForWebhook: any[] = [];
 
       for (const item of dto.tasks) {
         if (!item?.id || SAMPLE_TASK_IDS.includes(item.id)) continue;
@@ -412,6 +417,20 @@ export class SyncService {
             continue;
           }
 
+          if (!existing.done && !!item.done && !deletedAt) {
+            completedTasksForWebhook.push({
+              id: item.id,
+              title: taskTitle,
+              description: item.description || null,
+              done: true,
+              starred: !!item.starred,
+              listId: targetListId,
+              dueDate: item.dueDate ? new Date(item.dueDate).toISOString() : null,
+              hasTime: !!item.hasTime,
+              updatedAt: incomingUpdatedAt.toISOString(),
+            });
+          }
+
           taskUpdates.push(
             this.prisma.task.update({
               where: { id: item.id },
@@ -457,9 +476,27 @@ export class SyncService {
 
       if (taskCreates.length > 0) {
         await this.prisma.task.createMany({ data: taskCreates, skipDuplicates: true });
+        for (const created of taskCreates) {
+          if (!created.deletedAt) {
+            this.webhooksService?.emitTaskEvent(userId, 'task.created', {
+              id: created.id,
+              title: created.title,
+              description: created.description,
+              done: created.done,
+              starred: created.starred,
+              listId: created.listId,
+              dueDate: created.dueDate ? created.dueDate.toISOString() : null,
+              hasTime: created.hasTime,
+              updatedAt: created.updatedAt.toISOString(),
+            });
+          }
+        }
       }
       if (taskUpdates.length > 0) {
         await this.prisma.$transaction(taskUpdates);
+        for (const completed of completedTasksForWebhook) {
+          this.webhooksService?.emitTaskEvent(userId, 'task.completed', completed);
+        }
       }
     }
 

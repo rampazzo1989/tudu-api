@@ -1,8 +1,9 @@
-import { BadRequestException, Injectable, Logger } from '@nestjs/common';
+import { BadRequestException, Injectable, Logger, Optional } from '@nestjs/common';
 import { TasksService } from '../rest/tasks.service';
 import { ListsService } from '../rest/lists.service';
 import { CountersService } from '../rest/counters.service';
 import { IdempotencyService } from '../rest/idempotency.service';
+import { WebhooksService } from '../webhooks/webhooks.service';
 import { hasRequiredScopes, TuduScope } from '../../common/scopes/scopes.constants';
 import { MCP_PROMPTS, MCP_RESOURCES, MCP_TOOLS } from './mcp-tools';
 import {
@@ -35,6 +36,7 @@ export class McpService {
     private readonly listsService: ListsService,
     private readonly countersService: CountersService,
     private readonly idempotencyService: IdempotencyService,
+    @Optional() private readonly webhooksService?: WebhooksService,
   ) {}
 
   getServerInfoSummary() {
@@ -593,6 +595,37 @@ export class McpService {
           const data = await this.countersService.incrementCounter(userId, counterId, {
             delta: rawDelta,
           });
+          return this.formatToolSuccess(data);
+        }
+
+        case 'list_webhooks': {
+          if (!this.webhooksService) {
+            return this.formatToolError('Webhooks service is unavailable');
+          }
+          const data = await this.webhooksService.listWebhooks(userId);
+          return this.formatToolSuccess(data);
+        }
+
+        case 'create_webhook': {
+          if (!this.webhooksService) {
+            return this.formatToolError('Webhooks service is unavailable');
+          }
+          const name = this.requireNonEmptyString(args.name, 'name');
+          const url = this.requireNonEmptyString(args.url, 'url');
+          const data = await this.webhooksService.createWebhook(userId, {
+            name,
+            url,
+            events: Array.isArray(args.events) ? args.events : undefined,
+          });
+          return this.formatToolSuccess(data);
+        }
+
+        case 'delete_webhook': {
+          if (!this.webhooksService) {
+            return this.formatToolError('Webhooks service is unavailable');
+          }
+          const webhookId = this.requireNonEmptyString(args.webhookId, 'webhookId');
+          const data = await this.webhooksService.deleteWebhook(userId, webhookId);
           return this.formatToolSuccess(data);
         }
 
