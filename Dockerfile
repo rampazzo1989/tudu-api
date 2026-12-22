@@ -38,5 +38,5 @@ COPY --from=builder /app/dist ./dist
 
 EXPOSE 3000
 
-# Automatically push database schema to Postgres before launching API
-CMD ["sh", "-c", "npx prisma db push && node dist/main"]
+# Automatically push database schema to Postgres (with retry on concurrent startup race) before launching API
+CMD ["sh", "-c", "(npx prisma db push --skip-generate || (sleep 2 && npx prisma db push --skip-generate)) && exec node dist/main"]
