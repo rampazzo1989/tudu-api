@@ -25,6 +25,8 @@ import {
 } from '@nestjs/swagger';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { SubscriptionGuard } from '../../common/guards/subscription.guard';
+import { ScopesGuard } from '../../common/scopes/scopes.guard';
+import { RequireScopes } from '../../common/scopes/require-scopes.decorator';
 import { CurrentUser, CurrentUserData } from '../../common/decorators/current-user.decorator';
 import { TasksService } from './tasks.service';
 import { IdempotencyService } from './idempotency.service';
@@ -50,7 +52,7 @@ import {
 @ApiBearerAuth()
 @ApiSecurity('api-key')
 @Controller('api/v1/tasks')
-@UseGuards(JwtAuthGuard, SubscriptionGuard)
+@UseGuards(JwtAuthGuard, SubscriptionGuard, ScopesGuard)
 export class TasksController {
   constructor(
     private readonly tasksService: TasksService,
@@ -58,6 +60,7 @@ export class TasksController {
   ) {}
 
   @Get()
+  @RequireScopes('tasks:read')
   @ApiOperation({ summary: 'List tasks with optional filters (list, done, starred, due, search)' })
   @ApiOkResponse({ type: TaskListResponseDto })
   listTasks(@CurrentUser() user: CurrentUserData, @Query() query: QueryTasksDto) {
@@ -65,6 +68,7 @@ export class TasksController {
   }
 
   @Get('agenda')
+  @RequireScopes('tasks:read')
   @ApiOperation({
     summary: 'Get timezone-aware agenda for today or the next 7 days (overdue + scheduled)',
   })
@@ -74,6 +78,7 @@ export class TasksController {
   }
 
   @Post('batch')
+  @RequireScopes('tasks:write')
   @HttpCode(HttpStatus.CREATED)
   @ApiOperation({ summary: 'Create up to 50 tasks in a single atomic batch' })
   @ApiHeader({
@@ -104,6 +109,7 @@ export class TasksController {
   }
 
   @Post('natural')
+  @RequireScopes('tasks:write')
   @HttpCode(HttpStatus.CREATED)
   @ApiOperation({
     summary: 'Create a task from natural language using AI (auto-assigns emoji, list, date, time, recurrence)',
@@ -136,6 +142,7 @@ export class TasksController {
   }
 
   @Get(':id')
+  @RequireScopes('tasks:read')
   @ApiOperation({ summary: 'Get a single task by ID' })
   @ApiOkResponse({ type: TaskResponseDto })
   getTask(@CurrentUser() user: CurrentUserData, @Param('id') id: string) {
@@ -143,6 +150,7 @@ export class TasksController {
   }
 
   @Post()
+  @RequireScopes('tasks:write')
   @HttpCode(HttpStatus.CREATED)
   @ApiOperation({ summary: 'Create a new task (accepts listId or listName)' })
   @ApiHeader({
@@ -173,6 +181,7 @@ export class TasksController {
   }
 
   @Patch(':id')
+  @RequireScopes('tasks:write')
   @ApiOperation({ summary: 'Partially update an existing task' })
   @ApiOkResponse({ type: TaskResponseDto })
   updateTask(
@@ -184,6 +193,7 @@ export class TasksController {
   }
 
   @Post(':id/complete')
+  @RequireScopes('tasks:write')
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: 'Mark a task as completed (or pass { done: false } to reopen)' })
   @ApiOkResponse({ type: TaskResponseDto })
@@ -196,6 +206,7 @@ export class TasksController {
   }
 
   @Delete(':id')
+  @RequireScopes('tasks:write')
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: 'Soft-delete a task (syncs deletion to Mobile & Web apps)' })
   @ApiOkResponse({ type: DeleteResponseDto })

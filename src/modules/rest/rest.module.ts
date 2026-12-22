@@ -1,6 +1,7 @@
 import { Module } from '@nestjs/common';
 import { AiModule } from '../ai/ai.module';
 import { SubscriptionGuard } from '../../common/guards/subscription.guard';
+import { ScopesGuard } from '../../common/scopes/scopes.guard';
 import { TasksController } from './tasks.controller';
 import { TasksService } from './tasks.service';
 import { ListsController } from './lists.controller';
@@ -18,6 +19,7 @@ import { IdempotencyService } from './idempotency.service';
     CountersService,
     IdempotencyService,
     SubscriptionGuard,
+    ScopesGuard,
   ],
   exports: [TasksService, ListsService, CountersService, IdempotencyService],
 })

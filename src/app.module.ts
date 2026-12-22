@@ -13,6 +13,7 @@ import { ApiTokensModule } from './modules/api-tokens/api-tokens.module';
 import { RestModule } from './modules/rest/rest.module';
 import { NotificationsModule } from './modules/notifications/notifications.module';
 import { McpModule } from './modules/mcp/mcp.module';
+import { OAuthModule } from './modules/oauth/oauth.module';
 import { HttpLoggerMiddleware } from './common/middleware/http-logger.middleware';
 import { AppController } from './app.controller';
 
@@ -39,6 +40,7 @@ import { AppController } from './app.controller';
     RestModule,
     NotificationsModule,
     McpModule,
+    OAuthModule,
   ],
   controllers: [AppController],
   providers: [

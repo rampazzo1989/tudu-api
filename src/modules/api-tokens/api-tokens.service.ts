@@ -8,6 +8,7 @@ import {
 import { randomBytes } from 'crypto';
 import { PrismaService } from '../../prisma/prisma.service';
 import { API_TOKEN_PREFIX, hashApiToken } from '../auth/guards/jwt-auth.guard';
+import { normalizeScopesInput } from '../../common/scopes/scopes.constants';
 import { CreateApiTokenDto } from './dto/create-api-token.dto';
 
 const MAX_ACTIVE_TOKENS_PER_USER = 20;
@@ -19,9 +20,9 @@ export class ApiTokensService {
   constructor(private readonly prisma: PrismaService) {}
 
   async createToken(userId: string, dto: CreateApiTokenDto, authMethod?: string) {
-    if (authMethod === 'api_token') {
+    if (authMethod === 'api_token' || authMethod === 'oauth') {
       throw new ForbiddenException(
-        'API tokens cannot create new API tokens. Authenticate with a user session JWT.',
+        'API/OAuth tokens cannot create new API tokens. Authenticate with a user session JWT.',
       );
     }
 
@@ -47,13 +48,15 @@ export class ApiTokensService {
       ? new Date(Date.now() + dto.expiresInDays * 24 * 60 * 60 * 1000)
       : null;
 
+    const scopes = dto.scopes ? normalizeScopesInput(dto.scopes) : ['tasks:read', 'tasks:write'];
+
     const record = await this.prisma.apiToken.create({
       data: {
         userId,
         name: dto.name.trim(),
         tokenPrefix,
         tokenHash,
-        scopes: ['*'],
+        scopes,
         expiresAt,
       },
     });
@@ -94,9 +97,9 @@ export class ApiTokensService {
   }
 
   async revokeToken(userId: string, tokenId: string, authMethod?: string) {
-    if (authMethod === 'api_token') {
+    if (authMethod === 'api_token' || authMethod === 'oauth') {
       throw new ForbiddenException(
-        'API tokens cannot revoke API tokens. Authenticate with a user session JWT.',
+        'API/OAuth tokens cannot revoke API tokens. Authenticate with a user session JWT.',
       );
     }
 

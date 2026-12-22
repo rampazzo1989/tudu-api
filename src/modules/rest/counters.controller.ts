@@ -20,6 +20,8 @@ import {
 } from '@nestjs/swagger';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { SubscriptionGuard } from '../../common/guards/subscription.guard';
+import { ScopesGuard } from '../../common/scopes/scopes.guard';
+import { RequireScopes } from '../../common/scopes/require-scopes.decorator';
 import { CurrentUser, CurrentUserData } from '../../common/decorators/current-user.decorator';
 import { CountersService } from './counters.service';
 import { CreateCounterDto, IncrementCounterDto, UpdateCounterDto } from './dto/counters.dto';
@@ -33,11 +35,12 @@ import {
 @ApiBearerAuth()
 @ApiSecurity('api-key')
 @Controller('api/v1/counters')
-@UseGuards(JwtAuthGuard, SubscriptionGuard)
+@UseGuards(JwtAuthGuard, SubscriptionGuard, ScopesGuard)
 export class CountersController {
   constructor(private readonly countersService: CountersService) {}
 
   @Get()
+  @RequireScopes('tasks:read')
   @ApiOperation({ summary: 'List all active counters' })
   @ApiOkResponse({ type: CounterListResponseDto })
   listCounters(@CurrentUser() user: CurrentUserData) {
@@ -45,6 +48,7 @@ export class CountersController {
   }
 
   @Get(':id')
+  @RequireScopes('tasks:read')
   @ApiOperation({ summary: 'Get a single counter by ID' })
   @ApiOkResponse({ type: CounterResponseDto })
   getCounter(@CurrentUser() user: CurrentUserData, @Param('id') id: string) {
@@ -52,6 +56,7 @@ export class CountersController {
   }
 
   @Post()
+  @RequireScopes('tasks:write')
   @HttpCode(HttpStatus.CREATED)
   @ApiOperation({ summary: 'Create a new counter' })
   @ApiCreatedResponse({ type: CounterResponseDto })
@@ -60,6 +65,7 @@ export class CountersController {
   }
 
   @Patch(':id')
+  @RequireScopes('tasks:write')
   @ApiOperation({ summary: 'Partially update an existing counter' })
   @ApiOkResponse({ type: CounterResponseDto })
   updateCounter(
@@ -71,6 +77,7 @@ export class CountersController {
   }
 
   @Post(':id/increment')
+  @RequireScopes('tasks:write')
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: 'Increment or decrement a counter (defaults to +step)' })
   @ApiOkResponse({ type: CounterResponseDto })
@@ -83,6 +90,7 @@ export class CountersController {
   }
 
   @Delete(':id')
+  @RequireScopes('tasks:write')
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: 'Soft-delete a counter (syncs to Mobile & Web apps)' })
   @ApiOkResponse({ type: DeleteResponseDto })

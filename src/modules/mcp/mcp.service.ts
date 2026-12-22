@@ -3,6 +3,7 @@ import { TasksService } from '../rest/tasks.service';
 import { ListsService } from '../rest/lists.service';
 import { CountersService } from '../rest/counters.service';
 import { IdempotencyService } from '../rest/idempotency.service';
+import { hasRequiredScopes, TuduScope } from '../../common/scopes/scopes.constants';
 import { MCP_PROMPTS, MCP_RESOURCES, MCP_TOOLS } from './mcp-tools';
 import {
   DEFAULT_MCP_PROTOCOL_VERSION,
@@ -43,8 +44,19 @@ export class McpService {
       transport: 'streamable-http',
       endpoint: '/mcp',
       authentication: {
-        supported: ['Authorization: Bearer tudu_pat_...', 'X-API-Key: tudu_pat_...'],
-        note: 'Generate a revocable Personal API Token in Tudú Settings -> API Tokens (Mobile or Web).',
+        oauth2: {
+          protectedResourceMetadata: '/.well-known/oauth-protected-resource',
+          authorizationServerMetadata: '/.well-known/oauth-authorization-server',
+          dynamicClientRegistration: '/oauth/register',
+          scopes: ['tasks:read', 'tasks:write'],
+        },
+        supported: [
+          'OAuth 2.0 (Authorization Code + PKCE + Dynamic Client Registration)',
+          'Authorization: Bearer tudu_pat_...',
+          'X-API-Key: tudu_pat_...',
+        ],
+        connectGuide: 'https://tudu-web.web.app/connect',
+        note: 'Connect with one click via OAuth 2.0 in MCP clients (e.g. Muse), or generate a revocable Personal API Token in Tudú Settings -> API Tokens.',
       },
       tools: MCP_TOOLS.map(t => ({
         name: t.name,
@@ -83,6 +95,7 @@ export class McpService {
   async handleRpcBody(
     userId: string,
     body: unknown,
+    grantedScopes: string[] = ['*'],
   ): Promise<{ responses: JsonRpcResponse | JsonRpcResponse[] | null; protocolVersion: string }> {
     let negotiatedVersion: string = DEFAULT_MCP_PROTOCOL_VERSION;
 
@@ -100,7 +113,7 @@ export class McpService {
 
       const results: JsonRpcResponse[] = [];
       for (const item of body) {
-        const res = await this.handleSingleMessage(userId, item, v => {
+        const res = await this.handleSingleMessage(userId, item, grantedScopes, v => {
           negotiatedVersion = v;
         });
         if (res) {
@@ -114,7 +127,7 @@ export class McpService {
       };
     }
 
-    const res = await this.handleSingleMessage(userId, body, v => {
+    const res = await this.handleSingleMessage(userId, body, grantedScopes, v => {
       negotiatedVersion = v;
     });
     return {
@@ -126,6 +139,7 @@ export class McpService {
   private async handleSingleMessage(
     userId: string,
     raw: unknown,
+    grantedScopes: string[],
     onNegotiateVersion: (version: string) => void,
   ): Promise<JsonRpcResponse | null> {
     if (!raw || typeof raw !== 'object') {
@@ -198,7 +212,7 @@ export class McpService {
             );
           }
 
-          const toolResult = await this.executeToolCall(userId, toolName, args);
+          const toolResult = await this.executeToolCall(userId, toolName, args, grantedScopes);
           return this.buildResult(id, toolResult);
         }
 
@@ -212,6 +226,13 @@ export class McpService {
               id,
               JSON_RPC_ERROR_CODES.INVALID_PARAMS,
               'Missing required parameter: uri',
+            );
+          }
+          if (!hasRequiredScopes(grantedScopes, ['tasks:read'])) {
+            return this.buildError(
+              id,
+              JSON_RPC_ERROR_CODES.INVALID_REQUEST,
+              'Insufficient scope: requires "tasks:read"',
             );
           }
           const resource = await this.readResource(userId, uri);
@@ -229,6 +250,13 @@ export class McpService {
               id,
               JSON_RPC_ERROR_CODES.INVALID_PARAMS,
               `Unknown prompt: "${promptName}"`,
+            );
+          }
+          if (!hasRequiredScopes(grantedScopes, ['tasks:read'])) {
+            return this.buildError(
+              id,
+              JSON_RPC_ERROR_CODES.INVALID_REQUEST,
+              'Insufficient scope: requires "tasks:read"',
             );
           }
           const timezone =
@@ -365,10 +393,20 @@ export class McpService {
     userId: string,
     toolName: string,
     args: Record<string, any>,
+    grantedScopes: string[] = ['*'],
   ) {
-    const known = MCP_TOOLS.some(t => t.name === toolName);
-    if (!known) {
+    const toolDef = MCP_TOOLS.find(t => t.name === toolName);
+    if (!toolDef) {
       return this.formatToolError(`Unknown tool "${toolName}"`);
+    }
+
+    const requiredScope: TuduScope = toolDef.annotations?.readOnlyHint
+      ? 'tasks:read'
+      : 'tasks:write';
+    if (!hasRequiredScopes(grantedScopes, [requiredScope])) {
+      return this.formatToolError(
+        `Insufficient scope for tool "${toolName}": requires "${requiredScope}"`,
+      );
     }
 
     try {

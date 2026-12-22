@@ -5,8 +5,11 @@ export interface CurrentUserData {
   email: string;
   name?: string | null;
   isPro?: boolean;
-  authMethod?: 'jwt' | 'api_token';
+  authMethod?: 'jwt' | 'api_token' | 'oauth';
   apiTokenId?: string;
+  oauthTokenId?: string;
+  oauthClientId?: string;
+  scopes?: string[];
 }
 
 export const CurrentUser = createParamDecorator(

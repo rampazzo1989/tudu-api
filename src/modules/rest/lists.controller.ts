@@ -25,6 +25,8 @@ import {
 } from '@nestjs/swagger';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { SubscriptionGuard } from '../../common/guards/subscription.guard';
+import { ScopesGuard } from '../../common/scopes/scopes.guard';
+import { RequireScopes } from '../../common/scopes/require-scopes.decorator';
 import { CurrentUser, CurrentUserData } from '../../common/decorators/current-user.decorator';
 import { ListsService } from './lists.service';
 import { IdempotencyService } from './idempotency.service';
@@ -39,7 +41,7 @@ import {
 @ApiBearerAuth()
 @ApiSecurity('api-key')
 @Controller('api/v1/lists')
-@UseGuards(JwtAuthGuard, SubscriptionGuard)
+@UseGuards(JwtAuthGuard, SubscriptionGuard, ScopesGuard)
 export class ListsController {
   constructor(
     private readonly listsService: ListsService,
@@ -47,6 +49,7 @@ export class ListsController {
   ) {}
 
   @Get()
+  @RequireScopes('tasks:read')
   @ApiOperation({ summary: 'List all user lists with task counts (optionally include tasks)' })
   @ApiOkResponse({ type: ListCollectionResponseDto })
   listLists(@CurrentUser() user: CurrentUserData, @Query() query: QueryListsDto) {
@@ -54,6 +57,7 @@ export class ListsController {
   }
 
   @Get(':id')
+  @RequireScopes('tasks:read')
   @ApiOperation({ summary: 'Get a single list and its active tasks' })
   @ApiOkResponse({ type: ListResponseDto })
   getList(@CurrentUser() user: CurrentUserData, @Param('id') id: string) {
@@ -61,6 +65,7 @@ export class ListsController {
   }
 
   @Post()
+  @RequireScopes('tasks:write')
   @HttpCode(HttpStatus.CREATED)
   @ApiOperation({ summary: 'Create a new list' })
   @ApiHeader({
@@ -91,6 +96,7 @@ export class ListsController {
   }
 
   @Patch(':id')
+  @RequireScopes('tasks:write')
   @ApiOperation({ summary: 'Partially update an existing list' })
   @ApiOkResponse({ type: ListResponseDto })
   updateList(
@@ -102,6 +108,7 @@ export class ListsController {
   }
 
   @Delete(':id')
+  @RequireScopes('tasks:write')
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: 'Soft-delete a list and its tasks (syncs to Mobile & Web apps)' })
   @ApiOkResponse({ type: DeleteResponseDto })

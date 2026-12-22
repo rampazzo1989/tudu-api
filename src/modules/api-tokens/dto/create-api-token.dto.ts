@@ -1,5 +1,18 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import { IsInt, IsNotEmpty, IsOptional, IsString, Max, MaxLength, Min } from 'class-validator';
+import {
+  ArrayNotEmpty,
+  IsArray,
+  IsIn,
+  IsInt,
+  IsNotEmpty,
+  IsOptional,
+  IsString,
+  Max,
+  MaxLength,
+  Min,
+} from 'class-validator';
+
+const ALLOWED_TOKEN_SCOPES = ['tasks:read', 'tasks:write', '*'] as const;
 
 export class CreateApiTokenDto {
   @ApiProperty({
@@ -21,4 +34,17 @@ export class CreateApiTokenDto {
   @Min(1)
   @Max(3650)
   expiresInDays?: number | null;
+
+  @ApiPropertyOptional({
+    description:
+      'Optional scopes for this token. Defaults to ["tasks:read", "tasks:write"]. Pass ["tasks:read"] for read-only tokens.',
+    example: ['tasks:read', 'tasks:write'],
+    isArray: true,
+    enum: ALLOWED_TOKEN_SCOPES,
+  })
+  @IsOptional()
+  @IsArray()
+  @ArrayNotEmpty()
+  @IsIn(ALLOWED_TOKEN_SCOPES, { each: true })
+  scopes?: Array<'tasks:read' | 'tasks:write' | '*'>;
 }

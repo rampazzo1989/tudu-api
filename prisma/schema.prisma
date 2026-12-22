@@ -41,6 +41,8 @@ model User {
   syncLogs     SyncLog[]
   apiTokens    ApiToken[]
   deviceTokens DeviceToken[]
+  oauthCodes   OAuthAuthorizationCode[]
+  oauthTokens  OAuthToken[]
 
   @@map("users")
 }
@@ -202,4 +204,66 @@ model IdempotencyRecord {
   @@unique([userId, method, path, key])
   @@index([expiresAt])
   @@map("idempotency_records")
+}
+
+model OAuthClient {
+  id                      String   @id @default(uuid())
+  clientId                String   @unique
+  clientSecretHash        String?
+  clientName              String
+  clientUri               String?
+  redirectUris            String[] @default([])
+  grantTypes              String[] @default(["authorization_code", "refresh_token"])
+  responseTypes           String[] @default(["code"])
+  scope                   String   @default("tasks:read tasks:write")
+  tokenEndpointAuthMethod String   @default("none")
+  createdAt               DateTime @default(now())
+  updatedAt               DateTime @updatedAt
+
+  authCodes OAuthAuthorizationCode[]
+  tokens    OAuthToken[]
+
+  @@map("oauth_clients")
+}
+
+model OAuthAuthorizationCode {
+  id                  String      @id @default(uuid())
+  codeHash            String      @unique
+  clientId            String
+  client              OAuthClient @relation(fields: [clientId], references: [clientId], onDelete: Cascade)
+  userId              String
+  user                User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  redirectUri         String
+  scopes              String[]    @default(["tasks:read", "tasks:write"])
+  codeChallenge       String?
+  codeChallengeMethod String?
+  resource            String?
+  usedAt              DateTime?
+  expiresAt           DateTime
+  createdAt           DateTime    @default(now())
+
+  @@index([userId])
+  @@index([expiresAt])
+  @@map("oauth_authorization_codes")
+}
+
+model OAuthToken {
+  id               String      @id @default(uuid())
+  clientId         String
+  client           OAuthClient @relation(fields: [clientId], references: [clientId], onDelete: Cascade)
+  clientName       String
+  userId           String
+  user             User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  accessTokenHash  String      @unique
+  refreshTokenHash String?     @unique
+  scopes           String[]    @default(["tasks:read", "tasks:write"])
+  expiresAt        DateTime
+  refreshExpiresAt DateTime?
+  lastUsedAt       DateTime?
+  revokedAt        DateTime?
+  createdAt        DateTime    @default(now())
+
+  @@index([userId])
+  @@index([clientId])
+  @@map("oauth_tokens")
 }

@@ -7,6 +7,7 @@ import {
   Post,
   Req,
   Res,
+  UseFilters,
   UseGuards,
 } from '@nestjs/common';
 import { ApiBearerAuth, ApiOkResponse, ApiOperation, ApiSecurity, ApiTags } from '@nestjs/swagger';
@@ -16,9 +17,11 @@ import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { SubscriptionGuard } from '../../common/guards/subscription.guard';
 import { CurrentUser, CurrentUserData } from '../../common/decorators/current-user.decorator';
 import { McpService } from './mcp.service';
+import { McpUnauthorizedFilter } from './mcp-unauthorized.filter';
 
 @ApiTags('MCP Server')
 @Controller('mcp')
+@UseFilters(McpUnauthorizedFilter)
 export class McpController {
   constructor(private readonly mcpService: McpService) {}
 
@@ -44,7 +47,11 @@ export class McpController {
     @Req() req: Request,
     @Res() res: Response,
   ) {
-    const { responses, protocolVersion } = await this.mcpService.handleRpcBody(user.id, req.body);
+    const { responses, protocolVersion } = await this.mcpService.handleRpcBody(
+      user.id,
+      req.body,
+      user.scopes,
+    );
 
     res.setHeader('MCP-Protocol-Version', protocolVersion);
     res.setHeader('Cache-Control', 'no-store');

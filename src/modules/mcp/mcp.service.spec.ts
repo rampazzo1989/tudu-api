@@ -243,4 +243,24 @@ describe('McpService (Hosted MCP Server)', () => {
     });
     expect((promptGet.responses as any).result.messages[0].role).toBe('user');
   });
+
+  it('enforces tasks:write scope on write tools when token only has tasks:read', async () => {
+    const res = await mcpService.handleRpcBody(
+      'user-1',
+      {
+        jsonrpc: '2.0',
+        id: 7,
+        method: 'tools/call',
+        params: {
+          name: 'create_task',
+          arguments: { title: 'Should be blocked' },
+        },
+      },
+      ['tasks:read'],
+    );
+
+    expect((res.responses as any).result.isError).toBe(true);
+    expect((res.responses as any).result.content[0].text).toContain('requires "tasks:write"');
+    expect(mockTasks.createTask).not.toHaveBeenCalled();
+  });
 });
